@@ -172,7 +172,7 @@ docker compose exec app php artisan blogs:monitor-due
 Для автоматического запуска:
 
 ```
-php artisan schedule:run
+docker compose exec app php artisan schedule:run
 ```
 
 ## Добавление нового ресурса
