@@ -66,8 +66,6 @@ last_monitored_at
 next_monitoring_at
 ```
 
----
-
 ### blog_posts
 
 ```
@@ -80,7 +78,6 @@ rating
 reactions (JSON)
 ```
 
----
 
 ### blog_monitoring_notifications
 
