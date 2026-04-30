@@ -122,6 +122,12 @@ created_at
 git clone git@github.com:AL1ATE/cat-blog-monitor.git
 ```
 
+### Настроить .env
+
+```
+cp .env.example .env
+```
+
 ### Запустить Docker
 
 ```
@@ -134,11 +140,14 @@ docker compose up -d --build
 docker compose exec app composer install
 ```
 
-### Настроить .env
+### Перезапустить queue контейнер
 
+```bash
+docker compose restart queue
 ```
-cp .env.example .env
-```
+
+Контейнер queue стартует до выполнения composer install,
+поэтому после установки зависимостей его нужно перезапустить
 
 ### Выполнить миграции
 
