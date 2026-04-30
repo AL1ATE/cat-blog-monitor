@@ -26,8 +26,6 @@ CatBlogResourceClientInterface
 * легко добавлять новые ресурсы
 * не менять бизнес-логику мониторинга
 
----
-
 ### Service Layer
 
 Бизнес-логика вынесена в сервисы:
@@ -36,8 +34,6 @@ CatBlogResourceClientInterface
 * `MonitorSingleBlogService` — сценарий одного цикла мониторинга
 * `BlogPostSynchronizer` — синхронизация постов блога: создание, обновление и удаление
 
----
-
 ### DTO
 
 Данные передаются через DTO:
@@ -45,8 +41,6 @@ CatBlogResourceClientInterface
 * `AddMonitoredBlogData` — данные для добавления блога на мониторинг
 * `BlogMetaData` — meta-информация блога из внешнего ресурса
 * `BlogPostData` — пост из внешнего ресурса
-
----
 
 ### Jobs и очереди
 
@@ -131,15 +125,11 @@ created_at
 git clone git@github.com:AL1ATE/cat-blog-monitor.git
 ```
 
----
-
 ### Запустить Docker
 
 ```
 docker compose up -d --build
 ```
-
----
 
 ### Установить зависимости
 
@@ -147,15 +137,11 @@ docker compose up -d --build
 docker compose exec app composer install
 ```
 
----
-
 ### Настроить .env
 
 ```
 cp .env.example .env
 ```
-
----
 
 ### Выполнить миграции
 
@@ -163,15 +149,11 @@ cp .env.example .env
 docker compose exec app php artisan migrate
 ```
 
----
-
 ### Заполнить демо-данные
 
 ```
 docker compose exec app php artisan db:seed
 ```
-
----
 
 ### Запустить мониторинг
 
@@ -219,15 +201,12 @@ fetchBlogPosts()
 docker compose exec app php artisan tinker
 ```
 
----
-
 #### Проверка постов
 
 ```php
 App\Models\BlogPost::count();
 ```
 
----
 
 #### Проверка уведомлений
 
@@ -235,7 +214,6 @@ App\Models\BlogPost::count();
 App\Models\BlogMonitoringNotification::count();
 ```
 
----
 
 #### Проверка содержимого уведомлений
 
@@ -245,7 +223,6 @@ App\Models\BlogMonitoringNotification::query()
     ->toArray();
 ```
 
----
 
 ### Повторный запуск мониторинга
 
