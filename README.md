@@ -1,58 +1,263 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+## Описание
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Система мониторинга блогов про котов с различных ресурсов
 
-## About Laravel
+Позволяет:
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+* добавлять блоги на мониторинг
+* периодически получать данные из внешних API (через адаптеры)
+* синхронизировать состояние блога и постов
+* фиксировать новые посты в виде уведомлений
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Архитектура
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Система построена с использованием следующих принципов:
 
-## Learning Laravel
+### Adapter Pattern
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Каждый внешний ресурс реализует общий интерфейс:
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+CatBlogResourceClientInterface
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Это позволяет:
 
-## Contributing
+* легко добавлять новые ресурсы
+* не менять бизнес-логику мониторинга
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+---
 
-## Code of Conduct
+### Service Layer
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Бизнес-логика вынесена в сервисы:
 
-## Security Vulnerabilities
+* `BlogMonitoringService` — добавление блога на мониторинг
+* `MonitorSingleBlogService` — сценарий одного цикла мониторинга
+* `BlogPostSynchronizer` — синхронизация постов блога: создание, обновление и удаление
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+---
 
-## License
+### DTO
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Данные передаются через DTO:
+
+* `AddMonitoredBlogData` — данные для добавления блога на мониторинг
+* `BlogMetaData` — meta-информация блога из внешнего ресурса
+* `BlogPostData` — пост из внешнего ресурса
+
+---
+
+### Jobs и очереди
+
+Мониторинг масштабируется через очередь:
+
+* `MonitorBlogJob` — обработка одного блога
+* `DispatchDueBlogMonitoringCommand` — постановка задач
+
+## Структура базы данных
+
+### monitored_blogs
+
+```
+id
+resource_code
+external_blog_id
+title
+rating
+cat_name
+author
+monitoring_frequency_hours
+last_monitored_at
+next_monitoring_at
+```
+
+---
+
+### blog_posts
+
+```
+id
+monitored_blog_id
+external_post_id
+title
+text
+rating
+reactions (JSON)
+```
+
+---
+
+### blog_monitoring_notifications
+
+```
+id
+monitored_blog_id
+new_posts (JSON)
+created_at
+```
+
+## Логика мониторинга
+
+Один цикл мониторинга:
+
+1. `MonitorSingleBlogService` получает client по `resource_code`
+2. Получает meta-информацию и список постов из внешнего ресурса
+3. В транзакции обновляет meta-информацию блога
+4. Передаёт посты в `BlogPostSynchronizer`
+5. `BlogPostSynchronizer`:
+   * добавляет новые посты
+   * обновляет изменённые посты
+   * удаляет посты, которых больше нет во внешнем API
+   * возвращает список новых постов для уведомления
+6. Создаётся notification с новыми постами
+7. Обновляются `last_monitored_at` и `next_monitoring_at`
+
+
+## Масштабирование
+
+Система рассчитана на десятки тысяч блогов:
+
+* используется поле `next_monitoring_at`
+* выборка блогов происходит по индексу
+* каждый блог обрабатывается отдельной Job
+* можно масштабировать воркеры очереди
+
+## Установка и запуск
+
+### Клонировать проект
+
+```
+git clone git@github.com:AL1ATE/cat-blog-monitor.git
+```
+
+---
+
+### Запустить Docker
+
+```
+docker compose up -d --build
+```
+
+---
+
+### Установить зависимости
+
+```
+docker compose exec app composer install
+```
+
+---
+
+### Настроить .env
+
+```
+cp .env.example .env
+```
+
+---
+
+### Выполнить миграции
+
+```
+docker compose exec app php artisan migrate
+```
+
+---
+
+### Заполнить демо-данные
+
+```
+docker compose exec app php artisan db:seed
+```
+
+---
+
+### Запустить мониторинг
+
+```
+docker compose exec app php artisan blogs:monitor-due
+```
+
+## Scheduler
+
+Для автоматического запуска:
+
+```
+php artisan schedule:run
+```
+
+## Добавление нового ресурса
+
+Чтобы добавить новый API:
+
+Создать новый Client:
+
+```
+KittyHubClient implements CatBlogResourceClientInterface
+```
+
+Реализовать методы:
+
+```
+fetchBlogMeta()
+fetchBlogPosts()
+```
+
+Добавить в Resolver
+
+Логика мониторинга при этом не изменяется.
+
+## Как проверить работу системы
+
+
+### Проверить результат
+
+Открыть Tinker:
+
+```bash
+docker compose exec app php artisan tinker
+```
+
+---
+
+#### Проверка постов
+
+```php
+App\Models\BlogPost::count();
+```
+
+---
+
+#### Проверка уведомлений
+
+```php
+App\Models\BlogMonitoringNotification::count();
+```
+
+---
+
+#### Проверка содержимого уведомлений
+
+```php
+App\Models\BlogMonitoringNotification::query()
+    ->get(['monitored_blog_id', 'new_posts'])
+    ->toArray();
+```
+
+---
+
+### Повторный запуск мониторинга
+
+```bash
+docker compose exec app php artisan blogs:monitor-due
+```
+
+
+### Проверка инкрементальной логики
+
+```php
+App\Models\BlogMonitoringNotification::latest()
+    ->first()
+    ->new_posts;
+```
